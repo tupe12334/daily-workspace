@@ -4,39 +4,27 @@ description: Resolve a flexible date input ('today', 'yesterday', 'YYYY-MM-DD', 
 argument-hint: "['today' | 'yesterday' | 'YYYY-MM-DD' | empty → last working day]"
 user-invocable: false
 context: fork
-allowed-tools: Bash, mcp__claude_ai_Google_Calendar__list_events
+allowed-tools: Bash
 ---
 
 Resolve `$ARGUMENTS` to a concrete date and emit structured variables.
 
-## Step 1 — Generate candidates
+## Step 1 — Resolve the date
 
-Run the bundled script to parse the input and produce candidate dates:
+Run the bundled script (needs [uv](https://docs.astral.sh/uv/); it installs `holidays` on first run):
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/resolve_date.py" candidates "$ARGUMENTS" "$(date +%Y-%m-%d)"
+uv run --script "${CLAUDE_SKILL_DIR}/scripts/resolve_date.py" candidates "$ARGUMENTS" "$(date +%Y-%m-%d)"
 ```
 
-- **1 line returned** → explicit mode (`today`, `yesterday`, or a specific `YYYY-MM-DD`). That date is the resolved date — skip to Step 3.
-- **Multiple lines returned** → last-working-day mode. Candidates are already weekend-filtered, ordered newest-first. Proceed to Step 2.
+It prints exactly one date. Explicit inputs (`today`, `yesterday`, `YYYY-MM-DD`) print that date. Any other input prints the last working day: the newest date before today that is not a Fri/Sat weekend and not an Israeli public holiday (python-holidays, country `IL`).
 
-## Step 2 — Holiday check (last-working-day mode only)
-
-For each candidate date in order, call `gcal_list_events`:
-- `calendarId: en.jewish#holiday@group.v.calendar.google.com`
-- `startTime: <candidate>T00:00:00+03:00`
-- `endTime: <candidate>T23:59:59+03:00`
-- `timeZone: Asia/Jerusalem`
-
-If no all-day event is returned → this is the resolved date. Stop.
-If an all-day event is returned → Israeli public holiday → try the next candidate.
-
-## Step 3 — Format output
+## Step 2 — Format output
 
 Run the script in format mode with the resolved date:
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/resolve_date.py" format "<resolved-date>"
+uv run --script "${CLAUDE_SKILL_DIR}/scripts/resolve_date.py" format "<resolved-date>"
 ```
 
 Print the script's output **verbatim** — no other text.
@@ -45,7 +33,7 @@ Print the script's output **verbatim** — no other text.
 
 ## Final Step — Background skill review
 
-Compose a 1–2 sentence execution summary (input received, mode used, number of holiday-check iterations if last-working-day, final date resolved), then spawn silently:
+Compose a 1–2 sentence execution summary (input received, mode used, final date resolved), then spawn silently:
 
 ```
 Agent(subagent_type: general-purpose, prompt: "Use the Skill tool to invoke skill='skill-review' with args='work-date-resolver | EXECUTION_SUMMARY'. Do not output anything back to the caller.")
