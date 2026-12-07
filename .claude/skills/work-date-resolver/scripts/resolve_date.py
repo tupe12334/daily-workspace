@@ -1,28 +1,34 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["holidays>=0.60"]
+# ///
 """
 work-date-resolver helper script.
 
 Commands:
   candidates <input> <today-YYYY-MM-DD>
-      Parse the date input and emit an ordered list of non-weekend candidate
-      dates to check for holidays (newest first).
+      Parse the date input and print the resolved date.
 
-      Explicit inputs ('today', 'yesterday', 'YYYY-MM-DD') emit exactly one
-      date — no holiday check needed for these.
+      Explicit inputs ('today', 'yesterday', 'YYYY-MM-DD') print that date.
 
-      Empty / unrecognised input (last-working-day mode) emits up to 30
-      non-weekend candidates starting from today-1.
+      Empty / unrecognised input (last-working-day mode) prints the newest
+      date before today that is not a Fri/Sat weekend and not an Israeli
+      public holiday (python-holidays, country IL).
 
   format <YYYY-MM-DD>
       Given the final resolved date, print all formatted output variables.
 """
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import holidays
 
 _WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 _MONTHS   = ["January", "February", "March", "April", "May", "June",
              "July", "August", "September", "October", "November", "December"]
-_TZ = "+03:00"
+_TZ = ZoneInfo("Asia/Jerusalem")
 
 
 def _parse(s: str) -> date:
@@ -58,14 +64,18 @@ def cmd_candidates(inp: str, today_str: str) -> None:
         except ValueError:
             pass
 
-    # last-working-day mode: emit up to 30 non-weekend candidates, newest first
+    # last-working-day mode: newest non-weekend, non-holiday date before today
+    il = holidays.country_holidays("IL")
     candidate = today - timedelta(days=1)
-    emitted = 0
-    while emitted < 30:
-        if not _is_weekend(candidate):
-            print(candidate.isoformat())
-            emitted += 1
+    while _is_weekend(candidate) or candidate in il:
         candidate -= timedelta(days=1)
+    print(candidate.isoformat())
+
+
+def _offset(d: date) -> str:
+    """UTC offset of Israel on that day: +02:00 in winter, +03:00 in summer."""
+    o = datetime(d.year, d.month, d.day, 12, tzinfo=_TZ).strftime("%z")
+    return f"{o[:3]}:{o[3:]}"
 
 
 def cmd_format(date_str: str) -> None:
@@ -74,8 +84,8 @@ def cmd_format(date_str: str) -> None:
     print(f"DATE: {d.isoformat()}")
     print(f"DATE_LABEL: {_label(d)}")
     print(f"WEEKDAY: {_WEEKDAYS[d.weekday()]}")
-    print(f"DATE_START: {d.isoformat()}T00:00:00{_TZ}")
-    print(f"DATE_END: {d.isoformat()}T23:59:59{_TZ}")
+    print(f"DATE_START: {d.isoformat()}T00:00:00{_offset(d)}")
+    print(f"DATE_END: {d.isoformat()}T23:59:59{_offset(d)}")
     print(f"NEXT_DATE: {nd.isoformat()}")
     print(f"GMAIL_DATE: {d.strftime('%Y/%m/%d')}")
     print(f"GMAIL_NEXT_DATE: {nd.strftime('%Y/%m/%d')}")

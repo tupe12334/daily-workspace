@@ -2,6 +2,7 @@
   "permissions": {
     "allow": [
       "Bash(python3:*)",
+      "Bash(uv run:*)",
       "Bash(gh api:*)",
       "Bash(gh issue:*)",
       "Bash(gh label:*)",
